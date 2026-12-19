@@ -10,7 +10,7 @@ import java.util.Map;
 public final class JdbcSessionSettingsRepository implements SessionSettingsRepository {
   private static final String SELECT_SESSION_CONFIGURATION = """
     SELECT temperature, streaming_enabled, validation_enabled, graph_enabled, max_tokens,
-      context_mode, context_window
+      context_mode, context_window, model, validation_model, memory_model
       FROM session_configuration WHERE session_id = ?
     """;
   private static final String UPDATE_SESSION_CONFIGURATION_TEMPERATURE = """
@@ -27,6 +27,15 @@ public final class JdbcSessionSettingsRepository implements SessionSettingsRepos
     """;
   private static final String UPDATE_SESSION_CONFIGURATION_CONTEXT_WINDOW = """
     UPDATE session_configuration SET context_window = ? WHERE session_id = ?
+    """;
+  private static final String UPDATE_SESSION_CONFIGURATION_MODEL = """
+    UPDATE session_configuration SET model = ? WHERE session_id = ?
+    """;
+  private static final String UPDATE_SESSION_CONFIGURATION_VALIDATION_MODEL = """
+    UPDATE session_configuration SET validation_model = ? WHERE session_id = ?
+    """;
+  private static final String UPDATE_SESSION_CONFIGURATION_MEMORY_MODEL = """
+    UPDATE session_configuration SET memory_model = ? WHERE session_id = ?
     """;
 
   private final Database database;
@@ -50,7 +59,8 @@ public final class JdbcSessionSettingsRepository implements SessionSettingsRepos
           return new SessionSettings(prompts, graph, temperature == null ? null : temperature.doubleValue(),
             rows.getObject("streaming_enabled", Boolean.class), rows.getObject("validation_enabled", Boolean.class),
             rows.getObject("graph_enabled", Boolean.class), rows.getObject("max_tokens", Integer.class),
-            rows.getString("context_mode"), rows.getObject("context_window", Integer.class));
+            rows.getString("context_mode"), rows.getObject("context_window", Integer.class), rows.getString("model"),
+            rows.getString("validation_model"), rows.getString("memory_model"));
         }
       }
     } catch (SQLException ex) {
@@ -115,6 +125,15 @@ public final class JdbcSessionSettingsRepository implements SessionSettingsRepos
         if (patch.updateContextWindow()) {
           updateContextWindowInTransaction(connection, sessionId, patch.contextWindow());
         }
+        if (patch.updateModel()) {
+          updateModelInTransaction(connection, sessionId, patch.model());
+        }
+        if (patch.updateValidationModel()) {
+          updateValidationModelInTransaction(connection, sessionId, patch.validationModel());
+        }
+        if (patch.updateMemoryModel()) {
+          updateMemoryModelInTransaction(connection, sessionId, patch.memoryModel());
+        }
         connection.commit();
       } catch (SQLException ex) {
         rollback(connection, ex);
@@ -164,6 +183,9 @@ public final class JdbcSessionSettingsRepository implements SessionSettingsRepos
         settings.graphEnabled());
       updateMaxTokensInTransaction(connection, sessionId, settings.maxTokens());
       updateContextInTransaction(connection, sessionId, settings.contextMode(), settings.contextWindow());
+      updateModelInTransaction(connection, sessionId, settings.model());
+      updateValidationModelInTransaction(connection, sessionId, settings.validationModel());
+      updateMemoryModelInTransaction(connection, sessionId, settings.memoryModel());
       connection.commit();
     } catch (SQLException ex) {
       rollback(connection, ex);
@@ -236,6 +258,33 @@ public final class JdbcSessionSettingsRepository implements SessionSettingsRepos
         statement.setInt(2, contextWindow);
       }
       statement.setString(3, sessionId);
+      requireUpdated(statement, "Session configuration does not exist: " + sessionId);
+    }
+  }
+
+  private void updateModelInTransaction(Connection connection, String sessionId, String model) throws SQLException {
+    updateModelInTransaction(connection, sessionId, model, UPDATE_SESSION_CONFIGURATION_MODEL);
+  }
+
+  private void updateValidationModelInTransaction(Connection connection, String sessionId, String model)
+    throws SQLException {
+    updateModelInTransaction(connection, sessionId, model, UPDATE_SESSION_CONFIGURATION_VALIDATION_MODEL);
+  }
+
+  private void updateMemoryModelInTransaction(Connection connection, String sessionId, String model)
+    throws SQLException {
+    updateModelInTransaction(connection, sessionId, model, UPDATE_SESSION_CONFIGURATION_MEMORY_MODEL);
+  }
+
+  private void updateModelInTransaction(Connection connection, String sessionId, String model, String sql)
+    throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      if (model == null || model.isBlank()) {
+        statement.setNull(1, java.sql.Types.VARCHAR);
+      } else {
+        statement.setString(1, model);
+      }
+      statement.setString(2, sessionId);
       requireUpdated(statement, "Session configuration does not exist: " + sessionId);
     }
   }

@@ -140,7 +140,10 @@ public final class SessionDataController {
       patch.graphEnabled() != null, patchedBoolean(patch.graphEnabled(), "graphEnabled"),
       patch.maxTokens() != null, patchedMaxTokens(patch.maxTokens()),
       patch.contextMode() != null, patchedContextMode(patch.contextMode()),
-      patch.contextWindow() != null, patchedContextWindow(patch.contextWindow())
+      patch.contextWindow() != null, patchedContextWindow(patch.contextWindow()),
+      patch.model() != null, patchedModel(patch.model(), "model"),
+      patch.validationModel() != null, patchedModel(patch.validationModel(), "validationModel"),
+      patch.memoryModel() != null, patchedModel(patch.memoryModel(), "memoryModel")
     );
     context.json(configurationResponse(sessionId, settingsService.load(sessionId)));
   }
@@ -265,7 +268,13 @@ public final class SessionDataController {
       settingsService.contextMode(settings),
       settings.contextWindow(),
       settingsService.contextWindow(settings),
-      ApiVersion.read()
+      ApiVersion.read(),
+      settings.model(),
+      settingsService.model(settings),
+      settings.validationModel(),
+      settingsService.validationModel(settings),
+      settings.memoryModel(),
+      settingsService.memoryModel(settings)
     );
   }
 
@@ -328,6 +337,16 @@ public final class SessionDataController {
     }
     if (!value.isTextual()) {
       throw new IllegalArgumentException("contextMode must be \"turns\", \"rolling\", or null.");
+    }
+    return value.textValue();
+  }
+
+  private String patchedModel(JsonNode value, String name) {
+    if (value == null || value.isNull()) {
+      return null;
+    }
+    if (!value.isTextual()) {
+      throw new IllegalArgumentException(name + " must be a string or null.");
     }
     return value.textValue();
   }

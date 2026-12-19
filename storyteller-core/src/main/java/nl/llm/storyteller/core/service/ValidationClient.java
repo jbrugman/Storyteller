@@ -18,12 +18,17 @@ public final class ValidationClient {
   }
 
   public String validate(String validationSystemPrompt, String validationRequest) throws IOException, InterruptedException {
+    return validate(validationSystemPrompt, validationRequest, null);
+  }
+
+  public String validate(String validationSystemPrompt, String validationRequest, String model)
+    throws IOException, InterruptedException {
     List<Message> messages = List.of(
       new Message("system", validationSystemPrompt),
       new Message("user", validationRequest)
     );
 
-    Map<String, Object> options = validationOptions();
+    Map<String, Object> options = validationOptions(model);
     try {
       return client.chat(messages, options, config.validationRequestTimeoutSeconds());
     } catch (StructuredOutputNotSupportedException ex) {
@@ -31,18 +36,31 @@ public final class ValidationClient {
         throw ex;
       }
       automaticStructuredOutputRejected = true;
-      return client.chat(messages, config.validationOptions(), config.validationRequestTimeoutSeconds());
+      return client.chat(messages, withModel(config.validationOptions(), model), config.validationRequestTimeoutSeconds());
     }
   }
 
   private Map<String, Object> validationOptions() {
+    return validationOptions(null);
+  }
+
+  private Map<String, Object> validationOptions(String model) {
     if ("text".equalsIgnoreCase(config.validationOutputMode()) || automaticStructuredOutputRejected) {
-      return config.validationOptions();
+      return withModel(config.validationOptions(), model);
     }
 
     Map<String, Object> options = new LinkedHashMap<>(config.validationOptions());
     options.put("response_format", ValidationDecisionSchema.responseFormat());
-    return Map.copyOf(options);
+    return withModel(Map.copyOf(options), model);
+  }
+
+  private static Map<String, Object> withModel(Map<String, Object> options, String model) {
+    if (model == null || model.isBlank()) {
+      return options;
+    }
+    Map<String, Object> overridden = new LinkedHashMap<>(options);
+    overridden.put("model", model.trim());
+    return Map.copyOf(overridden);
   }
 
   private boolean usesAutomaticStructuredOutput(Map<String, Object> options) {

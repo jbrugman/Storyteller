@@ -62,9 +62,9 @@ public final class OpenAiBackendIdentity implements BackendIdentity {
     }
   }
 
-  static URI modelsUri(String chatCompletionsUrl) {
+  public static URI modelsUri(String chatCompletionsUrl) {
     URI source = URI.create(chatCompletionsUrl);
-    String path = source.getPath();
+    String path = source.getPath() == null ? "" : source.getPath();
     String suffix = "/chat/completions";
     String modelsPath = path.endsWith(suffix)
       ? path.substring(0, path.length() - suffix.length()) + "/models"

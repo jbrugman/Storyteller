@@ -159,8 +159,12 @@ public final class StoryTurnService {
     java.util.Map<String, Object> options = config.chatOptions();
     Double sessionTemperature = settings.temperature();
     Integer sessionMaxTokens = settings.maxTokens();
-    if (sessionTemperature != null || sessionMaxTokens != null) {
+    String sessionModel = settings.model();
+    if (sessionTemperature != null || sessionMaxTokens != null || sessionModel != null) {
       options = new java.util.HashMap<>(options);
+      if (sessionModel != null) {
+        options.put("model", sessionModel);
+      }
       if (sessionTemperature != null) {
         options.put("temperature", sessionTemperature);
       }
@@ -181,7 +185,7 @@ public final class StoryTurnService {
     String draftResponse = onText == null
       ? chatClient.chat(messages, options, config.requestTimeoutSeconds())
       : chatClient.stream(messages, options, config.requestTimeoutSeconds(), onText);
-    String response = validate(userInput, draftResponse, prompts, validation, graph);
+    String response = validate(userInput, draftResponse, prompts, validation, graph, settings.validationModel());
     StoryTurnRecord stored = repository.appendTurn(sessionId, userInput, response, image, clock.instant(),
       contextTarget);
     derivedStateService.requestUpdate(sessionId, graphEnabled);
@@ -284,7 +288,7 @@ public final class StoryTurnService {
   }
 
   private String validate(String userInput, String draftResponse, SessionPrompts prompts, boolean validationEnabled,
-    ReadOnlyKnowledgeGraphService graph) throws InterruptedException {
+    ReadOnlyKnowledgeGraphService graph, String validationModel) throws InterruptedException {
     if (!validationEnabled) {
       return responseGuard.validate("", "", draftResponse, false);
     }
@@ -294,7 +298,7 @@ public final class StoryTurnService {
       prompts.rules(),
       prompts.fixedProtagonists()
     );
-    return responseGuard.validate(systemPrompt, request, draftResponse, true);
+    return responseGuard.validate(systemPrompt, request, draftResponse, true, validationModel);
   }
 
   /**

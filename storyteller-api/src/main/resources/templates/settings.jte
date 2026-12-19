@@ -9,6 +9,12 @@
 @param boolean graphEnabled = true
 @param String maxTokens = ""
 @param int defaultMaxTokens = 0
+@param String model = ""
+@param String effectiveModel = ""
+@param String validationModel = ""
+@param String effectiveValidationModel = ""
+@param String memoryModel = ""
+@param String effectiveMemoryModel = ""
 
 <!doctype html>
 <html lang="en">
@@ -98,6 +104,47 @@
                     formaction="/story/settings/graph/reset-turn-based"
                     data-graph-action="reset">Reset turn-based</button>
           </div>
+        </fieldset>
+
+        <fieldset class="model-fieldset">
+          <legend>Models</legend>
+          <input type="hidden" name="modelSettings" value="true">
+          <label for="model">Story model (chat)</label>
+          <div class="model-picker">
+            <select id="model" name="model">
+              <option value="" selected="${model.isEmpty()}">Use server default</option>
+              @if(!model.isEmpty())
+                <option value="${model}" selected>${model} (saved override)</option>
+              @endif
+            </select>
+            <button type="button" class="model-fetch-button" id="fetchModels">Fetch models</button>
+          </div>
+          <label for="validationModel">Validation model</label>
+          <div class="model-picker">
+            <select id="validationModel" name="validationModel">
+              <option value="" selected="${validationModel.isEmpty()}">Use server default</option>
+              @if(!validationModel.isEmpty())
+                <option value="${validationModel}" selected>${validationModel} (saved override)</option>
+              @endif
+            </select>
+          </div>
+          <label for="memoryModel">Memory model</label>
+          <div class="model-picker">
+            <select id="memoryModel" name="memoryModel">
+              <option value="" selected="${memoryModel.isEmpty()}">Use server default</option>
+              @if(!memoryModel.isEmpty())
+                <option value="${memoryModel}" selected>${memoryModel} (saved override)</option>
+              @endif
+            </select>
+          </div>
+          <p class="setting-hint">
+            Server defaults: chat=@if(effectiveModel.isEmpty())backend loaded model@else${effectiveModel}@endif,
+            validation=@if(effectiveValidationModel.isEmpty())backend loaded model@else${effectiveValidationModel}@endif,
+            memory=@if(effectiveMemoryModel.isEmpty())backend loaded model@else${effectiveMemoryModel}@endif.
+            Until you choose a model here, each session uses its configured server default. A chosen model is saved per
+            session in the database and overrides the configuration for subsequent requests.
+          </p>
+          <p id="model-status" class="setting-hint" role="status">No models fetched yet.</p>
         </fieldset>
 
         <fieldset>
@@ -283,6 +330,45 @@
           temperatureValue.textContent = isNaN(val) ? "default" : val.toFixed(2);
         });
       }
+      const modelSelects = ["model", "validationModel", "memoryModel"]
+        .map(id => document.getElementById(id)).filter(select => select !== null);
+      const fetchModels = document.getElementById("fetchModels");
+      const modelStatus = document.getElementById("model-status");
+      fetchModels?.addEventListener("click", async () => {
+        fetchModels.disabled = true;
+        modelStatus.textContent = "Fetching models…";
+        try {
+          const response = await fetch("/v1/models", { credentials: "include" });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) {
+            throw new Error(payload?.message || "Could not fetch models from the server.");
+          }
+          const models = Array.isArray(payload) ? payload : [];
+          modelSelects.forEach(modelSelect => {
+            const current = modelSelect.value;
+            for (const option of Array.from(modelSelect.options)) {
+              if (option.dataset.fetched === "true") option.remove();
+            }
+            for (const entry of models) {
+              if (!entry || typeof entry.id !== "string" || !entry.id) continue;
+              if (Array.from(modelSelect.options).some(option => option.value === entry.id)) continue;
+              const option = document.createElement("option");
+              option.value = entry.id;
+              option.dataset.fetched = "true";
+              option.textContent = entry.label && entry.label !== entry.id
+                ? entry.label + " (" + entry.id + ")" : entry.id;
+              if (entry.contextWindow) option.textContent += " · " + entry.contextWindow + " tokens";
+              modelSelect.append(option);
+            }
+            modelSelect.value = current;
+          });
+          modelStatus.textContent = models.length + " models fetched.";
+        } catch (error) {
+          modelStatus.textContent = error.message;
+        } finally {
+          fetchModels.disabled = false;
+        }
+      });
     </script>
   </body>
 </html>

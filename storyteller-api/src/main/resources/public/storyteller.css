@@ -108,7 +108,8 @@ textarea {
   font-weight: 700;
 }
 
-button.compact-button {
+button.compact-button,
+button.model-fetch-button {
   border: 1px solid var(--action-border);
   background: transparent;
   color: var(--accent);
@@ -116,7 +117,8 @@ button.compact-button {
   font-size: 0.78rem;
 }
 
-button.compact-button:hover {
+button.compact-button:hover,
+button.model-fetch-button:hover {
   background: var(--action-hover);
 }
 
@@ -808,6 +810,7 @@ textarea {
 /* Temperature slider */
 .temperature-fieldset,
 .max-tokens-fieldset,
+.model-fieldset,
 .context-fieldset {
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -817,6 +820,7 @@ textarea {
 
 .temperature-fieldset > label,
 .max-tokens-fieldset > label,
+.model-fieldset > label,
 .context-fieldset > label,
 .context-fieldset legend {
   display: block;
@@ -831,6 +835,17 @@ textarea {
 .context-fieldset input[type="number"],
 .context-fieldset select {
   max-width: 16rem;
+}
+
+.model-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.model-picker select {
+  flex: 1;
+  min-width: 0;
 }
 
 .context-warning {

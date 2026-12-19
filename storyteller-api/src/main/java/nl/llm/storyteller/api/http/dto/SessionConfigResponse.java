@@ -19,5 +19,11 @@ public record SessionConfigResponse(
   String effectiveContextMode,
   Integer contextWindow,
   Integer effectiveContextWindow,
-  String appVersion
+  String appVersion,
+  String model,
+  String effectiveModel,
+  String validationModel,
+  String effectiveValidationModel,
+  String memoryModel,
+  String effectiveMemoryModel
 ) { }

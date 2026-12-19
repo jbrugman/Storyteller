@@ -56,6 +56,33 @@ class SessionMemoryServiceTest {
 
   @Test
   @DisplayName("""
+    Given a session-specific memory model,
+    When derived memory is refreshed,
+    Then every long-term, mid-term, and canonical-state request uses that model
+    """)
+  void shouldApplySessionMemoryModelToEveryMemoryRequest() throws Exception {
+    List<Message> messages = new ArrayList<>();
+    for (int turn = 1; turn <= 18; turn++) {
+      messages.add(new Message("user", "Prompt " + turn));
+      messages.add(new Message("assistant", "Response " + turn));
+    }
+    MemoryRepository memoryRepository = new MemoryRepository(new SessionMemory("", "", "", 0, 0, 0, messages));
+    SettingsRepository settingsRepository = new SettingsRepository(null, null, "session-memory");
+    SequencedChatClient client = new SequencedChatClient(List.of("Long history", "Mid-term history", "Canonical"));
+
+    try (SessionMemoryService service = new SessionMemoryService(
+      memoryRepository, settingsRepository, AppConfig.load(), client
+    )) {
+      service.refresh("session-id");
+    }
+
+    assertEquals(3, client.requestOptions.size());
+    assertTrue(client.requestOptions.stream()
+      .allMatch(options -> "session-memory".equals(options.get("model"))));
+  }
+
+  @Test
+  @DisplayName("""
     Given a session with mid-term memory,
     When the mid-term memory is reset,
     Then the recent summary and cursor should be cleared
@@ -368,14 +395,20 @@ class SessionMemoryServiceTest {
   private static final class SettingsRepository implements SessionSettingsRepository {
     private final String contextMode;
     private final Integer contextWindow;
+    private final String memoryModel;
 
     private SettingsRepository() {
-      this(null, null);
+      this(null, null, null);
     }
 
     private SettingsRepository(String contextMode, Integer contextWindow) {
+      this(contextMode, contextWindow, null);
+    }
+
+    private SettingsRepository(String contextMode, Integer contextWindow, String memoryModel) {
       this.contextMode = contextMode;
       this.contextWindow = contextWindow;
+      this.memoryModel = memoryModel;
     }
 
     @Override
@@ -384,7 +417,7 @@ class SessionMemoryServiceTest {
         new SessionPrompts("System", "Edited fixed", "Rules"),
         KnowledgeGraphDocument.empty(),
         null, null, null, null, null,
-        contextMode, contextWindow
+        contextMode, contextWindow, null, null, memoryModel
       );
     }
 
@@ -406,6 +439,7 @@ class SessionMemoryServiceTest {
   private static final class SequencedChatClient implements ChatClient {
     private final List<String> responses;
     private final List<List<Message>> requests = new ArrayList<>();
+    private final List<Map<String, Object>> requestOptions = new ArrayList<>();
 
     private SequencedChatClient(List<String> responses) {
       this.responses = responses;
@@ -414,6 +448,7 @@ class SessionMemoryServiceTest {
     @Override
     public String chat(List<Message> messages, Map<String, Object> options, int timeoutSeconds) {
       requests.add(List.copyOf(messages));
+      requestOptions.add(options);
       return responses.get(requests.size() - 1);
     }
   }

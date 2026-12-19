@@ -3,7 +3,9 @@ package nl.llm.storyteller.api.story;
 import nl.llm.storyteller.core.config.AppConfig;
 import nl.llm.storyteller.core.JsonSupport;
 import nl.llm.storyteller.db.Database;
+import nl.llm.storyteller.db.ConfigurationPatch;
 import nl.llm.storyteller.db.JdbcSessionBundleRepository;
+import nl.llm.storyteller.db.JdbcSessionSettingsRepository;
 import nl.llm.storyteller.db.JdbcSessionRepository;
 import nl.llm.storyteller.db.JdbcStoryRepository;
 import nl.llm.storyteller.core.graph.model.Entity;
@@ -181,6 +183,31 @@ class SessionKnowledgeGraphServiceTest {
     KnowledgeGraphDocument graph = graphRepository(database).load();
     assertEquals(FactSource.FIXED_PROTAGONIST, graph.entities().get("character.alice").source());
     assertEquals(FactSource.FIXED_PROTAGONIST, graph.facts().getFirst().source());
+  }
+
+  @Test
+  @DisplayName("""
+    Given a session-specific memory model,
+    When a knowledge graph is filled from fixed protagonists,
+    Then the graph request uses the memory override
+    """)
+  void shouldApplySessionMemoryModelToGraphRequests() throws Exception {
+    Database database = database();
+    createSession(database);
+    var settings = new JdbcSessionSettingsRepository(database);
+    settings.patchConfiguration(SESSION_ID, ConfigurationPatch.memoryModel("session-memory"));
+    AtomicReference<Map<String, Object>> suppliedOptions = new AtomicReference<>();
+
+    try (SessionKnowledgeGraphService service = new SessionKnowledgeGraphService(
+      database, AppConfig.load(), (messages, options, timeout) -> {
+        suppliedOptions.set(options);
+        return GRAPH_RESPONSE;
+      }, settings
+    )) {
+      service.fillFromFixedProtagonists(SESSION_ID);
+    }
+
+    assertEquals("session-memory", suppliedOptions.get().get("model"));
   }
 
   @Test

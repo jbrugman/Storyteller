@@ -72,6 +72,12 @@
     "allDeclaredFields": true
   },
   {
+    "name": "nl.llm.storyteller.core.service.openai.ModelInfo",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true,
+    "allDeclaredFields": true
+  },
+  {
     "name": "nl.llm.storyteller.api.http.dto.EditAssistantMessageRequest",
     "allDeclaredConstructors": true,
     "allPublicMethods": true,

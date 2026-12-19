@@ -531,6 +531,8 @@ class ApiServerTest {
     assertTrue(settings.body().contains("Story settings"));
     assertTrue(settings.body().contains("Knowledge graph (JSON)"));
     assertTrue(settings.body().contains("id=\"graphEnabled\""));
+    assertTrue(settings.body().contains("id=\"model\""));
+    assertTrue(settings.body().contains("Fetch models"));
     assertTrue(java.util.regex.Pattern.compile("<input[^>]*id=\"graphEnabled\"[^>]*checked").matcher(settings.body()).find(),
       "A fresh session should render the knowledge graph toggle checked because it inherits the enabled core default");
     assertTrue(settings.body().contains("formaction=\"/story/settings/graph/generate-empty\""));

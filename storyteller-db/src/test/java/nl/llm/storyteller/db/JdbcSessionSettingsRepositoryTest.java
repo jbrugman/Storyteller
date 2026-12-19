@@ -234,6 +234,65 @@ class JdbcSessionSettingsRepositoryTest {
 
   @Test
   @DisplayName("""
+    Given a session with its own chat model,
+    When the override is patched, unrelated settings change, and the override is cleared,
+    Then the model persists independently and null restores inheritance
+    """)
+  void shouldPersistModelOverrideAcrossRepositoryReload() {
+    String url = "jdbc:h2:file:" + temporaryDirectory.resolve("model-override");
+    Database database = new Database(url, "sa", "");
+    new SchemaInitializer(database).initialize();
+    Instant now = Instant.now();
+    new JdbcSessionRepository(database).create(
+      new SessionRecord("session", "Story", now, now, now, now.plusSeconds(3600), false),
+      new SessionPrompts("System", "Fixed", "Rules"));
+    var repository = new JdbcSessionSettingsRepository(database);
+    org.junit.jupiter.api.Assertions.assertNull(repository.load("session").model());
+
+    repository.patchConfiguration("session", ConfigurationPatch.model("  session-model  "));
+    var reloaded = new JdbcSessionSettingsRepository(new Database(url, "sa", ""));
+    assertEquals("session-model", reloaded.load("session").model());
+    reloaded.patchConfiguration("session", java.util.Map.of(), true, 0.5);
+    assertEquals("session-model", reloaded.load("session").model(),
+      "An unrelated temperature patch keeps the model override");
+
+    reloaded.patchConfiguration("session", ConfigurationPatch.model(null));
+    org.junit.jupiter.api.Assertions.assertNull(reloaded.load("session").model());
+  }
+
+  @Test
+  @DisplayName("""
+    Given a session with separate chat, validation, and memory models,
+    When each override is patched and the session is reloaded,
+    Then all three choices persist independently and can be cleared independently
+    """)
+  void shouldPersistAllModelOverridesIndependently() {
+    String url = "jdbc:h2:file:" + temporaryDirectory.resolve("all-model-overrides");
+    Database database = new Database(url, "sa", "");
+    new SchemaInitializer(database).initialize();
+    Instant now = Instant.now();
+    new JdbcSessionRepository(database).create(
+      new SessionRecord("session", "Story", now, now, now, now.plusSeconds(3600), false),
+      new SessionPrompts("System", "Fixed", "Rules"));
+    var repository = new JdbcSessionSettingsRepository(database);
+
+    repository.patchConfiguration("session", ConfigurationPatch.model("chat-override"));
+    repository.patchConfiguration("session", ConfigurationPatch.validationModel("validation-override"));
+    repository.patchConfiguration("session", ConfigurationPatch.memoryModel("memory-override"));
+
+    var reloaded = new JdbcSessionSettingsRepository(new Database(url, "sa", ""));
+    assertEquals("chat-override", reloaded.load("session").model());
+    assertEquals("validation-override", reloaded.load("session").validationModel());
+    assertEquals("memory-override", reloaded.load("session").memoryModel());
+
+    reloaded.patchConfiguration("session", ConfigurationPatch.validationModel(null));
+    assertEquals("chat-override", reloaded.load("session").model());
+    org.junit.jupiter.api.Assertions.assertNull(reloaded.load("session").validationModel());
+    assertEquals("memory-override", reloaded.load("session").memoryModel());
+  }
+
+  @Test
+  @DisplayName("""
     Given a repository implementation without context support,
     When a caller submits a context patch,
     Then the unsupported group is rejected instead of being dropped silently

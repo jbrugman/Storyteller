@@ -19,6 +19,9 @@ CREATE TABLE session_configuration (
   max_tokens INTEGER,
   context_mode VARCHAR(16),
   context_window INTEGER,
+  model VARCHAR(1000),
+  validation_model VARCHAR(1000),
+  memory_model VARCHAR(1000),
   PRIMARY KEY (session_id),
   FOREIGN KEY (session_id) REFERENCES story_session (session_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
