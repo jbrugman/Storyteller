@@ -23,6 +23,7 @@ import nl.llm.storyteller.db.Database;
 import nl.llm.storyteller.db.JdbcKnowledgeGraphRepository;
 import nl.llm.storyteller.db.JdbcSessionPromptRepository;
 import nl.llm.storyteller.db.JdbcStoryHistory;
+import nl.llm.storyteller.db.SessionSettingsRepository;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -34,15 +35,23 @@ public final class SessionKnowledgeGraphService implements AutoCloseable {
   private final Database database;
   private final AppConfig config;
   private final ChatClient client;
+  private final SessionSettingsRepository settingsRepository;
   private final PredicateCatalog predicates;
   private final KnowledgeGraphValidator validator;
   private final DerivedMemoryTaskQueue taskQueue = new DerivedMemoryTaskQueue();
   private final Set<String> forceNextUpdate = ConcurrentHashMap.newKeySet();
 
   public SessionKnowledgeGraphService(Database database, AppConfig config, ChatClient client) {
+    this(database, config, client, null);
+  }
+
+  public SessionKnowledgeGraphService(
+    Database database, AppConfig config, ChatClient client, SessionSettingsRepository settingsRepository
+  ) {
     this.database = database;
     this.config = config;
     this.client = client;
+    this.settingsRepository = settingsRepository;
     this.predicates = PredicateCatalog.load(config.baseDir());
     this.validator = new KnowledgeGraphValidator(predicates);
   }
@@ -61,7 +70,7 @@ public final class SessionKnowledgeGraphService implements AutoCloseable {
       predicates,
       taskQueue,
       config.graphTurnBasedBatchTurns(),
-      config.summaryOptions(),
+      summaryOptions(sessionId),
       config.summaryRequestTimeoutSeconds()
     ).startUpdateIfNeeded(forceNextUpdate.remove(sessionId));
   }
@@ -92,7 +101,7 @@ public final class SessionKnowledgeGraphService implements AutoCloseable {
       client,
       repository,
       graphService,
-      config.summaryOptions(),
+      summaryOptions(sessionId),
       config.summaryRequestTimeoutSeconds(),
       predicates
     );
@@ -122,6 +131,20 @@ public final class SessionKnowledgeGraphService implements AutoCloseable {
 
   private JdbcKnowledgeGraphRepository repository(String sessionId) {
     return new JdbcKnowledgeGraphRepository(database, sessionId, validator);
+  }
+
+  private java.util.Map<String, Object> summaryOptions(String sessionId) {
+    var options = config.summaryOptions();
+    if (settingsRepository == null) {
+      return options;
+    }
+    String model = settingsRepository.load(sessionId).memoryModel();
+    if (model == null) {
+      return options;
+    }
+    options = new java.util.LinkedHashMap<>(options);
+    options.put("model", model);
+    return options;
   }
 
   public void replace(String sessionId, String json) throws InterruptedException {

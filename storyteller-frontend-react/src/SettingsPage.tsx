@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { SessionConfig } from './api';
+import { api } from './api';
+import type { ModelInfo, SessionConfig } from './api';
 import type { Theme } from './theme';
 import { graphHasData } from './knowledge-graph';
 import type { GraphAction } from './knowledge-graph';
 
-export type EditableSettings = Pick<SessionConfig, 'systemPrompt' | 'fixedProtagonists' | 'rules' | 'temperature' | 'streamingEnabled' | 'validationEnabled' | 'graphEnabled' | 'maxTokens' | 'contextMode' | 'contextWindow'>;
+export type EditableSettings = Pick<SessionConfig, 'model' | 'validationModel' | 'memoryModel' | 'systemPrompt' | 'fixedProtagonists' | 'rules' | 'temperature' | 'streamingEnabled' | 'validationEnabled' | 'graphEnabled' | 'maxTokens' | 'contextMode' | 'contextWindow'>;
 interface Props {
   config: SessionConfig;
   busy: boolean;
@@ -29,6 +30,12 @@ const graphWarnings: Record<GraphAction, string> = {
 };
 
 export default function SettingsPage({ config, busy, theme, graphText, onGraphTextChange, onGraphAction, onThemeChange, onSave, onBack }: Props) {
+  const [model, setModel] = useState(config.model ?? '');
+  const [validationModel, setValidationModel] = useState(config.validationModel ?? '');
+  const [memoryModel, setMemoryModel] = useState(config.memoryModel ?? '');
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState('');
   const [systemPrompt, setSystemPrompt] = useState(config.systemPrompt);
   const [fixedProtagonists, setFixedProtagonists] = useState(config.fixedProtagonists);
   const [rules, setRules] = useState(config.rules);
@@ -59,6 +66,9 @@ export default function SettingsPage({ config, busy, theme, graphText, onGraphTe
     }
   };
   const currentSettings = (): EditableSettings => ({
+    model: model || null,
+    validationModel: validationModel || null,
+    memoryModel: memoryModel || null,
     systemPrompt, fixedProtagonists, rules, temperature: useDefault ? null : temperature, streamingEnabled, validationEnabled, graphEnabled,
     maxTokens: useDefaultTokens ? null : maxTokens,
     contextMode,
@@ -68,6 +78,24 @@ export default function SettingsPage({ config, busy, theme, graphText, onGraphTe
   const runGraphAction = (action: GraphAction) => {
     if (!graphHasData(graphText) || window.confirm(graphWarnings[action])) onGraphAction(action, currentSettings());
   };
+  const fetchModels = async () => {
+    setModelsLoading(true);
+    setModelsError('');
+    try {
+      setModels(await api.models());
+    } catch (cause) {
+      setModelsError(cause instanceof Error ? cause.message : 'Could not fetch models from the server.');
+    } finally {
+      setModelsLoading(false);
+    }
+  };
+  const modelOptionLabel = (entry: ModelInfo) => {
+    const name = entry.label && entry.label !== entry.id ? `${entry.label} (${entry.id})` : entry.id;
+    return entry.contextWindow ? `${name} · ${entry.contextWindow} tokens` : name;
+  };
+  const serverDefaultLabel = (override: string | null, effective: string | undefined) => override
+    ? 'Use server default'
+    : effective ? `Use server default (${effective})` : 'Use server default (backend loaded model)';
   return <main className="settings-page">
     <header className="story-header">
       <div><p className="eyebrow">Storyteller{config.appVersion ? ` ${config.appVersion}` : ''}</p><h1>Story settings</h1></div>
@@ -113,6 +141,39 @@ export default function SettingsPage({ config, busy, theme, graphText, onGraphTe
           <button type="button" className="compact-button" disabled={busy || contextMissing} onClick={() => runGraphAction('fill')}>Fill from protagonists</button>
           <button type="button" className="compact-button danger-button" disabled={busy || contextMissing} onClick={() => runGraphAction('reset')}>Reset turn-based</button>
         </div>
+      </fieldset>
+      <fieldset className="model-fieldset" disabled={busy}>
+        <legend>Models</legend>
+        <label htmlFor="model">Story model (chat)</label>
+        <div className="model-picker">
+          <select id="model" value={model} onChange={event => setModel(event.target.value)}>
+            <option value="">{serverDefaultLabel(config.model, config.effectiveModel)}</option>
+            {model && !models.some(entry => entry.id === model) && <option value={model}>{model} (saved override)</option>}
+            {models.map(entry => <option key={entry.id} value={entry.id}>{modelOptionLabel(entry)}</option>)}
+          </select>
+          <button type="button" className="model-fetch-button" onClick={() => { void fetchModels(); }} disabled={modelsLoading}>
+            {modelsLoading ? 'Fetching…' : 'Fetch models'}
+          </button>
+        </div>
+        <label htmlFor="validationModel">Validation model</label>
+        <div className="model-picker">
+          <select id="validationModel" value={validationModel} onChange={event => setValidationModel(event.target.value)}>
+            <option value="">{serverDefaultLabel(config.validationModel, config.effectiveValidationModel)}</option>
+            {validationModel && !models.some(entry => entry.id === validationModel) && <option value={validationModel}>{validationModel} (saved override)</option>}
+            {models.map(entry => <option key={entry.id} value={entry.id}>{modelOptionLabel(entry)}</option>)}
+          </select>
+        </div>
+        <label htmlFor="memoryModel">Memory model</label>
+        <div className="model-picker">
+          <select id="memoryModel" value={memoryModel} onChange={event => setMemoryModel(event.target.value)}>
+            <option value="">{serverDefaultLabel(config.memoryModel, config.effectiveMemoryModel)}</option>
+            {memoryModel && !models.some(entry => entry.id === memoryModel) && <option value={memoryModel}>{memoryModel} (saved override)</option>}
+            {models.map(entry => <option key={entry.id} value={entry.id}>{modelOptionLabel(entry)}</option>)}
+          </select>
+        </div>
+        <p className="setting-hint">Until you choose a model here, each session uses its configured server default: model.chat for chat, model.validator for validation, and memory.http.model (or model.chat) for memory. A chosen model is saved per session in the database and overrides the configuration for subsequent requests. Fetch models to list what the configured backend offers.</p>
+        {modelsError && <p className="settings-error" role="alert">{modelsError}</p>}
+        {!modelsLoading && !modelsError && models.length === 0 && <p className="setting-hint">No models fetched yet. Use Fetch models to load the backend’s model list.</p>}
       </fieldset>
       <fieldset disabled={busy}>
         <legend>Response generation</legend>

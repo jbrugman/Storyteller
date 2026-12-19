@@ -204,3 +204,31 @@ test('Given a session that chose the rolling window with its own size, When rend
   assert.ok(contextWindowInput(group).includes('value="200000"'), 'Expected the stored window size');
   assert.ok(!contextWindowInput(group).includes('disabled'), 'Expected the window input to stay editable');
 });
+
+test('Given a session without a model override, When rendering settings, Then the picker offers the server default and model fetching', () => {
+  const html = render({}, { model: null, effectiveModel: 'config-model' });
+  assert.ok(html.includes('id="model"'));
+  assert.ok(html.includes('Use server default (config-model)'));
+  assert.ok(html.includes('Fetch models'));
+});
+
+test('Given a saved model override, When rendering before fetching, Then the saved choice remains selectable', () => {
+  const html = render({}, { model: 'saved-model', effectiveModel: 'saved-model' });
+  assert.match(html, /<option value="saved-model" selected[^>]*>saved-model \(saved override\)<\/option>/);
+  assert.ok(html.includes('<option value="">Use server default</option>'),
+    'The effective override must not be presented as the server default');
+});
+
+test('Given separate chat, validation, and memory defaults, When rendering settings, Then all three pickers are available', () => {
+  const html = render({}, {
+    model: null, effectiveModel: 'config-chat',
+    validationModel: null, effectiveValidationModel: 'config-validation',
+    memoryModel: null, effectiveMemoryModel: 'config-memory',
+  });
+  assert.ok(html.includes('id="model"'));
+  assert.ok(html.includes('id="validationModel"'));
+  assert.ok(html.includes('id="memoryModel"'));
+  assert.ok(html.includes('Use server default (config-chat)'));
+  assert.ok(html.includes('Use server default (config-validation)'));
+  assert.ok(html.includes('Use server default (config-memory)'));
+});

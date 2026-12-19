@@ -102,6 +102,67 @@ class SessionDataApiTest {
 
   @Test
   @DisplayName("""
+    Given a configured chat model and a session override,
+    When turns are submitted after choosing and clearing the override,
+    Then the session model reaches the client and clearing it restores the configured behavior
+    """)
+  void shouldApplyPerSessionModelToNextTurn() throws Exception {
+    startSession("model.chat=config-model\n");
+    JsonNode original = json(request("GET", "/config", null));
+    assertTrue(original.path("model").isNull(), "A fresh session inherits the configured model");
+    assertEquals("config-model", original.path("effectiveModel").asText());
+
+    JsonNode overridden = json(request("PATCH", "/config", "{\"model\":\"session-model\"}"));
+    assertEquals("session-model", overridden.path("model").asText());
+    assertEquals("session-model", overridden.path("effectiveModel").asText());
+    assertEquals(200, request("POST", "/turns", "{\"prompt\":\"Hello\"}").statusCode());
+    assertEquals("session-model", chatOptions.get().get("model"));
+
+    JsonNode restored = json(request("PATCH", "/config", "{\"model\":null}"));
+    assertTrue(restored.path("model").isNull());
+    assertEquals("config-model", restored.path("effectiveModel").asText());
+    assertEquals(200, request("POST", "/turns", "{\"prompt\":\"Continue\"}").statusCode());
+    assertFalse(chatOptions.get().containsKey("model"),
+      "Without an override the client keeps using its configured model");
+  }
+
+  @Test
+  @DisplayName("""
+    Given separate configured chat, validation, and memory models,
+    When a session patches and clears their overrides,
+    Then the raw choices and effective server defaults stay independent
+    """)
+  void shouldExposeAndPatchAllModelOverrides() throws Exception {
+    startSession("model.chat=config-chat\nmodel.validator=config-validation\nmemory.http.model=config-memory\n");
+    JsonNode original = json(request("GET", "/config", null));
+    assertTrue(original.path("model").isNull());
+    assertTrue(original.path("validationModel").isNull());
+    assertTrue(original.path("memoryModel").isNull());
+    assertEquals("config-chat", original.path("effectiveModel").asText());
+    assertEquals("config-validation", original.path("effectiveValidationModel").asText());
+    assertEquals("config-memory", original.path("effectiveMemoryModel").asText());
+
+    JsonNode overridden = json(request("PATCH", "/config",
+      "{\"model\":\"session-chat\",\"validationModel\":\"session-validation\",\"memoryModel\":\"session-memory\"}"));
+    assertEquals("session-chat", overridden.path("model").asText());
+    assertEquals("session-validation", overridden.path("validationModel").asText());
+    assertEquals("session-memory", overridden.path("memoryModel").asText());
+    assertEquals("session-chat", overridden.path("effectiveModel").asText());
+    assertEquals("session-validation", overridden.path("effectiveValidationModel").asText());
+    assertEquals("session-memory", overridden.path("effectiveMemoryModel").asText());
+
+    JsonNode restored = json(request("PATCH", "/config",
+      "{\"model\":null,\"validationModel\":null,\"memoryModel\":null}"));
+    assertTrue(restored.path("model").isNull());
+    assertTrue(restored.path("validationModel").isNull());
+    assertTrue(restored.path("memoryModel").isNull());
+    assertEquals("config-chat", restored.path("effectiveModel").asText());
+    assertEquals("config-validation", restored.path("effectiveValidationModel").asText());
+    assertEquals("config-memory", restored.path("effectiveMemoryModel").asText());
+  }
+
+  @Test
+  @DisplayName("""
     Given a server context default and a session that overrides it,
     When configuration is read and patched,
     Then the raw and effective context choices and the context report stay in step
@@ -372,6 +433,9 @@ class SessionDataApiTest {
       "{\"maxTokens\":true}", "{\"maxTokens\":1.5}",
       "{\"contextMode\":\"bogus\"}", "{\"contextMode\":5}", "{\"contextWindow\":-1}",
       "{\"contextWindow\":100000001}", "{\"contextWindow\":1.5}", "{\"contextWindow\":\"4096\"}",
+      "{\"model\":5}", "{\"model\":true}",
+      "{\"validationModel\":5}", "{\"validationModel\":true}",
+      "{\"memoryModel\":5}", "{\"memoryModel\":true}",
       "{\"rules\":\"  \"}", "{\"systemPrompt\":\"Changed\",\"fixedProtagonists\":\"invalid yaml\"}"
     )) {
       HttpResponse<String> response = request("PATCH", "/config", patch);

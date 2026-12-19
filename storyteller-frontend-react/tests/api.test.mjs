@@ -78,6 +78,37 @@ test('Given settings with the knowledge graph toggled, When saving, Then the con
   assert.deepEqual(JSON.parse(requests[0].init.body), settings);
 });
 
+test('Given a selected session model, When saving settings, Then the config PATCH carries the override', async () => {
+  const settings = {
+    model: 'session-model', systemPrompt: 'sys', fixedProtagonists: 'yaml', rules: 'rules', temperature: null,
+    streamingEnabled: false, validationEnabled: true, graphEnabled: false,
+  };
+  const { requests } = await capture(() => api.saveConfig('s', settings));
+  assert.equal(JSON.parse(requests[0].init.body).model, 'session-model');
+});
+
+test('Given selected chat, validation, and memory models, When saving settings, Then all overrides are sent', async () => {
+  const settings = {
+    model: 'session-chat', validationModel: 'session-validation', memoryModel: 'session-memory',
+    systemPrompt: 'sys', fixedProtagonists: 'yaml', rules: 'rules', temperature: null,
+    streamingEnabled: false, validationEnabled: true, graphEnabled: false,
+  };
+  const { requests } = await capture(() => api.saveConfig('s', settings));
+  const body = JSON.parse(requests[0].init.body);
+  assert.equal(body.model, 'session-chat');
+  assert.equal(body.validationModel, 'session-validation');
+  assert.equal(body.memoryModel, 'session-memory');
+});
+
+test('Given the configured backend, When fetching models, Then the client requests the model catalog', async () => {
+  const response = new Response('[{"id":"model-a","label":null,"contextWindow":8192}]', {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  });
+  const { requests, result } = await capture(() => api.models(), response);
+  assert.equal(requests[0].url, '/v1/models');
+  assert.equal(result[0].id, 'model-a');
+});
+
 test('Given selected past exchanges, When a turn is sent without an image, Then the JSON body carries pastMessageIndexes', async () => {
   const { requests } = await capture(() => api.turn('s', 'Next', { pastMessageIndexes: [0, 2] }));
   assert.equal(requests[0].init.body, JSON.stringify({ prompt: 'Next', pastMessageIndexes: [0, 2] }));

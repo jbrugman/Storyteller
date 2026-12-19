@@ -12,5 +12,8 @@ public record SessionConfigPatchRequest(
   JsonNode graphEnabled,
   JsonNode maxTokens,
   JsonNode contextMode,
-  JsonNode contextWindow
+  JsonNode contextWindow,
+  JsonNode model,
+  JsonNode validationModel,
+  JsonNode memoryModel
 ) { }

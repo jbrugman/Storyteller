@@ -38,6 +38,11 @@ public final class ResponseGuard {
 
   public String validate(String validationSystemPrompt, String validationRequest, String assistantResponse,
     boolean validationEnabled) throws InterruptedException {
+    return validate(validationSystemPrompt, validationRequest, assistantResponse, validationEnabled, null);
+  }
+
+  public String validate(String validationSystemPrompt, String validationRequest, String assistantResponse,
+    boolean validationEnabled, String model) throws InterruptedException {
     if (!validationEnabled) {
       return responseSanitizer.sanitize(assistantResponse);
     }
@@ -48,7 +53,7 @@ public final class ResponseGuard {
 
     final String validatedResponse;
     try {
-      validatedResponse = validationClient.validate(validationSystemPrompt, validationRequest);
+      validatedResponse = validationClient.validate(validationSystemPrompt, validationRequest, model);
     } catch (IOException | RuntimeException _) {
       return config.validationFailClosedMessage();
     }

@@ -209,27 +209,33 @@ public final class WebController {
     }
     cookieService.write(context, session.get().sessionId(), session.get().infinite());
     var settings = settingsService.load(session.get().sessionId());
-    context.render("settings.jte", Map.of(
-      "appVersion", ApiVersion.read(),
-      "page", StorySettingsPage.valid(
+    context.render("settings.jte", Map.ofEntries(
+      Map.entry("appVersion", ApiVersion.read()),
+      Map.entry("page", StorySettingsPage.valid(
         settings.prompts(),
         settingsService.formatKnowledgeGraph(settings),
         effectiveTemperature(settings.temperature()),
         valueOrEmpty(context.queryParam("notificationTitle")),
         valueOrEmpty(context.queryParam("notificationMessage"))
-      ),
-      "streamingEnabled", settingsService.streamingEnabled(settings),
-      "validationEnabled", settingsService.validationEnabled(settings),
-      "graphEnabled", settingsService.graphEnabled(settings),
-      "maxTokens", settings.maxTokens() == null ? "" : String.valueOf(settings.maxTokens()),
-      "defaultMaxTokens", defaultMaxTokens,
-      "context", new StoryContextPage(
+      )),
+      Map.entry("streamingEnabled", settingsService.streamingEnabled(settings)),
+      Map.entry("validationEnabled", settingsService.validationEnabled(settings)),
+      Map.entry("graphEnabled", settingsService.graphEnabled(settings)),
+      Map.entry("maxTokens", settings.maxTokens() == null ? "" : String.valueOf(settings.maxTokens())),
+      Map.entry("defaultMaxTokens", defaultMaxTokens),
+      Map.entry("model", valueOrEmpty(settings.model())),
+      Map.entry("effectiveModel", settingsService.defaultModel()),
+      Map.entry("validationModel", valueOrEmpty(settings.validationModel())),
+      Map.entry("effectiveValidationModel", settingsService.defaultValidationModel()),
+      Map.entry("memoryModel", valueOrEmpty(settings.memoryModel())),
+      Map.entry("effectiveMemoryModel", settingsService.defaultMemoryModel()),
+      Map.entry("context", new StoryContextPage(
         settings.contextMode() == null ? "" : settings.contextMode(),
         settings.contextWindow() == null ? "" : String.valueOf(settings.contextWindow()),
         settingsService.defaultContextMode(),
         settingsService.defaultContextWindow(),
         SessionSettingsService.RECOMMENDED_CONTEXT_WINDOW_TOKENS
-      )
+      ))
     ));
   }
 
@@ -455,7 +461,10 @@ public final class WebController {
       submittedGraph(context, session.get().sessionId()),
       parseMaxTokens(context.formParam("maxTokens")),
       submittedContextMode(context, session.get().sessionId()),
-      submittedContextWindow(context, session.get().sessionId())
+      submittedContextWindow(context, session.get().sessionId()),
+        submittedModel(context, session.get().sessionId()),
+        submittedValidationModel(context, session.get().sessionId()),
+        submittedMemoryModel(context, session.get().sessionId())
     );
     cookieService.write(context, session.get().sessionId(), session.get().infinite());
     context.redirect("/story", HttpStatus.SEE_OTHER);
@@ -491,6 +500,24 @@ public final class WebController {
       return settingsService.load(sessionId).contextWindow();
     }
     return parseContextWindow(context.formParam("contextWindow"));
+  }
+
+  private String submittedModel(Context context, String sessionId) {
+    return context.formParam("modelSettings") == null
+      ? settingsService.load(sessionId).model()
+      : context.formParam("model");
+  }
+
+  private String submittedValidationModel(Context context, String sessionId) {
+    return context.formParam("modelSettings") == null
+      ? settingsService.load(sessionId).validationModel()
+      : context.formParam("validationModel");
+  }
+
+  private String submittedMemoryModel(Context context, String sessionId) {
+    return context.formParam("modelSettings") == null
+      ? settingsService.load(sessionId).memoryModel()
+      : context.formParam("memoryModel");
   }
 
   private Double parseTemperature(String value) {
@@ -565,7 +592,8 @@ public final class WebController {
         submittedStreaming(context, session.sessionId()), submittedValidation(context, session.sessionId()),
         submittedGraph(context, session.sessionId()), maxTokens,
         submittedContextMode(context, session.sessionId()),
-        submittedContextWindow(context, session.sessionId()));
+        submittedContextWindow(context, session.sessionId()),
+        submittedModel(context, session.sessionId()));
     } catch (InvalidFixedProtagonistsException ex) {
       renderSettingsForm(context, StorySettingsPage.invalidYaml(
         submittedPrompts, valueOrEmpty(knowledgeGraph), effectiveTemperature(temperature), ex
@@ -588,15 +616,21 @@ public final class WebController {
   /** Redisplays the submitted settings form after a rejected save, so nothing the user typed is lost. */
   private void renderSettingsForm(Context context, StorySettingsPage page, String sessionId,
     Integer maxTokens, StoryContextPage submittedContext) {
-    context.render("settings.jte", Map.of(
-      "appVersion", ApiVersion.read(),
-      "page", page,
-      "streamingEnabled", Boolean.TRUE.equals(submittedStreaming(context, sessionId)),
-      "validationEnabled", Boolean.TRUE.equals(submittedValidation(context, sessionId)),
-      "graphEnabled", Boolean.TRUE.equals(submittedGraph(context, sessionId)),
-      "maxTokens", maxTokens == null ? "" : String.valueOf(maxTokens),
-      "defaultMaxTokens", defaultMaxTokens,
-      "context", submittedContext
+    context.render("settings.jte", Map.ofEntries(
+      Map.entry("appVersion", ApiVersion.read()),
+      Map.entry("page", page),
+      Map.entry("streamingEnabled", Boolean.TRUE.equals(submittedStreaming(context, sessionId))),
+      Map.entry("validationEnabled", Boolean.TRUE.equals(submittedValidation(context, sessionId))),
+      Map.entry("graphEnabled", Boolean.TRUE.equals(submittedGraph(context, sessionId))),
+      Map.entry("maxTokens", maxTokens == null ? "" : String.valueOf(maxTokens)),
+      Map.entry("defaultMaxTokens", defaultMaxTokens),
+      Map.entry("model", valueOrEmpty(submittedModel(context, sessionId))),
+      Map.entry("effectiveModel", settingsService.defaultModel()),
+      Map.entry("validationModel", valueOrEmpty(submittedValidationModel(context, sessionId))),
+      Map.entry("effectiveValidationModel", settingsService.defaultValidationModel()),
+      Map.entry("memoryModel", valueOrEmpty(submittedMemoryModel(context, sessionId))),
+      Map.entry("effectiveMemoryModel", settingsService.defaultMemoryModel()),
+      Map.entry("context", submittedContext)
     ));
   }
 

@@ -69,6 +69,24 @@ class ChatCompletionsRouteTest {
 
   @Test
   @DisplayName("""
+    Given a configured model and a request-specific session override,
+    When a Chat Completions payload is built,
+    Then the override replaces the configured model
+    """)
+  void shouldAllowRequestModelOverride() {
+    ChatCompletionsRoute route = new ChatCompletionsRoute(
+      "http://localhost:1234/v1/chat/completions", "configured", "", false, false
+    );
+
+    Map<String, Object> payload = route.buildPayload(
+      List.of(new Message("user", "hello")), Map.of("model", "session-model")
+    );
+
+    assertEquals("session-model", payload.get("model"));
+  }
+
+  @Test
+  @DisplayName("""
     Given a Chat Completions response containing reasoning usage,
     When the response is parsed,
     Then output and thinking tokens should be retained

@@ -29,6 +29,9 @@ public final class SessionSettingsService {
   private final String defaultContextMode;
   private final int defaultContextWindow;
   private final int defaultResponseReserveTokens;
+  private final String defaultModel;
+  private final String defaultValidationModel;
+  private final String defaultMemoryModel;
   private final KnowledgeGraphJsonCodec graphCodec = new KnowledgeGraphJsonCodec();
 
   public SessionSettingsService(SessionSettingsRepository repository, KnowledgeGraphValidator graphValidator) {
@@ -45,9 +48,27 @@ public final class SessionSettingsService {
   public SessionSettingsService(SessionSettingsRepository repository, KnowledgeGraphValidator graphValidator,
     boolean defaultStreaming, boolean defaultValidation, boolean defaultGraph, String defaultContextMode,
     int defaultContextWindow, int defaultResponseReserveTokens) {
+    this(repository, graphValidator, defaultStreaming, defaultValidation, defaultGraph, defaultContextMode,
+      defaultContextWindow, defaultResponseReserveTokens, "");
+  }
+
+  public SessionSettingsService(SessionSettingsRepository repository, KnowledgeGraphValidator graphValidator,
+    boolean defaultStreaming, boolean defaultValidation, boolean defaultGraph, String defaultContextMode,
+    int defaultContextWindow, int defaultResponseReserveTokens, String defaultModel) {
+    this(repository, graphValidator, defaultStreaming, defaultValidation, defaultGraph, defaultContextMode,
+      defaultContextWindow, defaultResponseReserveTokens, defaultModel, "", "");
+  }
+
+  public SessionSettingsService(SessionSettingsRepository repository, KnowledgeGraphValidator graphValidator,
+    boolean defaultStreaming, boolean defaultValidation, boolean defaultGraph, String defaultContextMode,
+    int defaultContextWindow, int defaultResponseReserveTokens, String defaultModel,
+    String defaultValidationModel, String defaultMemoryModel) {
     this.defaultContextMode = defaultContextMode;
     this.defaultContextWindow = defaultContextWindow;
     this.defaultResponseReserveTokens = defaultResponseReserveTokens;
+    this.defaultModel = defaultModel == null ? "" : defaultModel;
+    this.defaultValidationModel = defaultValidationModel == null ? "" : defaultValidationModel;
+    this.defaultMemoryModel = defaultMemoryModel == null ? "" : defaultMemoryModel;
     this.defaultStreaming = defaultStreaming;
     this.defaultValidation = defaultValidation;
     this.defaultGraph = defaultGraph;
@@ -76,7 +97,8 @@ public final class SessionSettingsService {
     SessionSettings current = repository.load(sessionId);
     repository.save(sessionId, new SessionSettings(prompts, parseKnowledgeGraph(knowledgeGraph), temperature,
       current.streamingEnabled(), current.validationEnabled(), current.graphEnabled(), current.maxTokens(),
-      current.contextMode(), current.contextWindow()));
+      current.contextMode(), current.contextWindow(), current.model(), current.validationModel(),
+      current.memoryModel()));
   }
 
   public boolean streamingEnabled(SessionSettings settings) {
@@ -99,6 +121,18 @@ public final class SessionSettingsService {
     return settings.contextWindow(defaultContextWindow);
   }
 
+  public String model(SessionSettings settings) {
+    return settings.model(defaultModel);
+  }
+
+  public String validationModel(SessionSettings settings) {
+    return settings.validationModel(defaultValidationModel);
+  }
+
+  public String memoryModel(SessionSettings settings) {
+    return settings.memoryModel(defaultMemoryModel);
+  }
+
   /** The server's mode, shown by the settings form as what an empty session choice means. */
   public String defaultContextMode() {
     return defaultContextMode;
@@ -107,6 +141,21 @@ public final class SessionSettingsService {
   /** The server's context window, shown by the settings form as what an empty session window means. */
   public int defaultContextWindow() {
     return defaultContextWindow;
+  }
+
+  /** The server's chat model, shown by the settings form as what an empty session choice means. */
+  public String defaultModel() {
+    return defaultModel;
+  }
+
+  /** The server's validation model, shown by the settings form as what an empty session choice means. */
+  public String defaultValidationModel() {
+    return defaultValidationModel;
+  }
+
+  /** The server's memory model, shown by the settings form as what an empty session choice means. */
+  public String defaultMemoryModel() {
+    return defaultMemoryModel;
   }
 
   /** Space the server keeps free for a reply while a rolling context is assembled. */
@@ -131,10 +180,30 @@ public final class SessionSettingsService {
   public void save(String sessionId, String systemPrompt, String fixedProtagonists, String rules,
     String knowledgeGraph, Double temperature, Boolean streaming, Boolean validation, Boolean graph,
     Integer maxTokens, String contextMode, Integer contextWindow) {
+    SessionSettings current = repository.load(sessionId);
+    save(sessionId, systemPrompt, fixedProtagonists, rules, knowledgeGraph, temperature, streaming, validation,
+      graph, maxTokens, contextMode, contextWindow, current.model(), current.validationModel(), current.memoryModel());
+  }
+
+  public void save(String sessionId, String systemPrompt, String fixedProtagonists, String rules,
+    String knowledgeGraph, Double temperature, Boolean streaming, Boolean validation, Boolean graph,
+    Integer maxTokens, String contextMode, Integer contextWindow, String model) {
+    SessionSettings current = repository.load(sessionId);
+    save(sessionId, systemPrompt, fixedProtagonists, rules, knowledgeGraph, temperature, streaming, validation,
+      graph, maxTokens, contextMode, contextWindow, model, current.validationModel(), current.memoryModel());
+  }
+
+  public void save(String sessionId, String systemPrompt, String fixedProtagonists, String rules,
+    String knowledgeGraph, Double temperature, Boolean streaming, Boolean validation, Boolean graph,
+    Integer maxTokens, String contextMode, Integer contextWindow, String model, String validationModel,
+    String memoryModel) {
     validateGeneration(streaming, validation);
     validateMaxTokens(maxTokens);
     validateContextMode(contextMode);
     validateContextWindow(contextWindow);
+    String normalizedModel = normalizeModel(model);
+    String normalizedValidationModel = normalizeModel(validationModel);
+    String normalizedMemoryModel = normalizeModel(memoryModel);
     validateChosenRollingWindow(blankToNull(contextMode),
       contextWindow != null ? contextWindow : defaultContextWindow);
     SessionPrompts prompts = new SessionPrompts(
@@ -143,7 +212,8 @@ public final class SessionSettingsService {
       requiredMultiline(rules, "Rules", MAX_PROMPT_LENGTH));
     FixedProtagonistsValidator.validate(prompts.fixedProtagonists());
     repository.save(sessionId, new SessionSettings(prompts, parseKnowledgeGraph(knowledgeGraph), temperature,
-      streaming, validation, graph, maxTokens, blankToNull(contextMode), contextWindow));
+      streaming, validation, graph, maxTokens, blankToNull(contextMode), contextWindow, normalizedModel,
+      normalizedValidationModel, normalizedMemoryModel));
   }
 
   public String formatKnowledgeGraph(SessionSettings settings) {
@@ -181,6 +251,27 @@ public final class SessionSettingsService {
     boolean updateValidation, Boolean validation, boolean updateGraph, Boolean graph,
     boolean updateMaxTokens, Integer maxTokens, boolean updateContextMode, String contextMode,
     boolean updateContextWindow, Integer contextWindow) {
+    patchConfiguration(sessionId, systemPrompt, fixedProtagonists, rules, updateTemperature, temperature,
+      updateStreaming, streaming, updateValidation, validation, updateGraph, graph, updateMaxTokens, maxTokens,
+      updateContextMode, contextMode, updateContextWindow, contextWindow, false, null);
+  }
+
+  public synchronized void patchConfiguration(String sessionId, String systemPrompt, String fixedProtagonists,
+    String rules, boolean updateTemperature, Double temperature, boolean updateStreaming, Boolean streaming,
+    boolean updateValidation, Boolean validation, boolean updateGraph, Boolean graph,
+    boolean updateMaxTokens, Integer maxTokens, boolean updateContextMode, String contextMode,
+    boolean updateContextWindow, Integer contextWindow, boolean updateModel, String model) {
+    patchConfiguration(sessionId, systemPrompt, fixedProtagonists, rules, updateTemperature, temperature,
+      updateStreaming, streaming, updateValidation, validation, updateGraph, graph, updateMaxTokens, maxTokens,
+      updateContextMode, contextMode, updateContextWindow, contextWindow, updateModel, model, false, null, false, null);
+  }
+
+  public synchronized void patchConfiguration(String sessionId, String systemPrompt, String fixedProtagonists,
+    String rules, boolean updateTemperature, Double temperature, boolean updateStreaming, Boolean streaming,
+    boolean updateValidation, Boolean validation, boolean updateGraph, Boolean graph,
+    boolean updateMaxTokens, Integer maxTokens, boolean updateContextMode, String contextMode,
+    boolean updateContextWindow, Integer contextWindow, boolean updateModel, String model,
+    boolean updateValidationModel, String validationModel, boolean updateMemoryModel, String memoryModel) {
     SessionSettings current = repository.load(sessionId);
     Boolean effectiveStreaming = updateStreaming ? streaming : current.streamingEnabled();
     Boolean effectiveValidation = updateValidation ? validation : current.validationEnabled();
@@ -211,13 +302,23 @@ public final class SessionSettingsService {
     if (updateContextWindow) {
       validateContextWindow(contextWindow);
     }
+    if (updateModel) {
+      model = normalizeModel(model);
+    }
+    if (updateValidationModel) {
+      validationModel = normalizeModel(validationModel);
+    }
+    if (updateMemoryModel) {
+      memoryModel = normalizeModel(memoryModel);
+    }
     Integer windowInEffect = updateContextWindow ? contextWindow : current.contextWindow();
     String chosenMode = updateContextMode ? blankToNull(contextMode) : current.contextMode();
     validateChosenRollingWindow(chosenMode, windowInEffect != null ? windowInEffect : defaultContextWindow);
     repository.patchConfiguration(sessionId, new ConfigurationPatch(prompts, updateTemperature, temperature,
       updateStreaming || updateValidation || updateGraph, effectiveStreaming, effectiveValidation,
       updateGraph, effectiveGraph, updateMaxTokens, maxTokens, updateContextMode, blankToNull(contextMode),
-      updateContextWindow, contextWindow));
+      updateContextWindow, contextWindow, updateModel, model, updateValidationModel, validationModel,
+      updateMemoryModel, memoryModel));
   }
 
   /**
@@ -258,6 +359,18 @@ public final class SessionSettingsService {
 
   private static String blankToNull(String value) {
     return value == null || value.isBlank() ? null : value;
+  }
+
+  private static String normalizeModel(String value) {
+    String normalized = blankToNull(value);
+    if (normalized == null) {
+      return null;
+    }
+    normalized = normalized.trim();
+    if (normalized.length() > 1000) {
+      throw new IllegalArgumentException("model must be null to inherit or a model id of at most 1000 characters.");
+    }
+    return normalized;
   }
 
   private static void validateMaxTokens(Integer maxTokens) {

@@ -162,6 +162,36 @@ class SchemaInitializerTest {
 
   @Test
   @DisplayName("""
+    Given an existing database without model override columns,
+    When schema initialization runs,
+    Then the nullable columns are added and existing sessions inherit the configured models
+    """)
+  void shouldMigrateModelOverride() throws Exception {
+    Database database = database();
+    var initializer = new SchemaInitializer(database);
+    initializer.initialize();
+    var now = java.time.Instant.now();
+    new JdbcSessionRepository(database).create(
+      new SessionRecord("session", "Story", now, now, now, now.plusSeconds(3600), false),
+      new SessionPrompts("System", "Fixed", "Rules"));
+    try (var connection = database.openConnection(); var statement = connection.createStatement()) {
+      statement.execute("ALTER TABLE session_configuration DROP COLUMN model");
+      statement.execute("ALTER TABLE session_configuration DROP COLUMN validation_model");
+      statement.execute("ALTER TABLE session_configuration DROP COLUMN memory_model");
+    }
+
+    initializer.initialize();
+
+    assertTrue(hasColumn(database, "SESSION_CONFIGURATION", "MODEL"));
+    assertTrue(hasColumn(database, "SESSION_CONFIGURATION", "VALIDATION_MODEL"));
+    assertTrue(hasColumn(database, "SESSION_CONFIGURATION", "MEMORY_MODEL"));
+    org.junit.jupiter.api.Assertions.assertNull(new JdbcSessionSettingsRepository(database).load("session").model());
+    org.junit.jupiter.api.Assertions.assertNull(new JdbcSessionSettingsRepository(database).load("session").validationModel());
+    org.junit.jupiter.api.Assertions.assertNull(new JdbcSessionSettingsRepository(database).load("session").memoryModel());
+  }
+
+  @Test
+  @DisplayName("""
     Given an existing database whose memory table predates the request frontier,
     When schema initialization runs twice,
     Then the additive frontier column is added at zero so stored memory layers stay in charge

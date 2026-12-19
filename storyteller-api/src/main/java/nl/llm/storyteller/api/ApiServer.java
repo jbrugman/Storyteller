@@ -8,6 +8,7 @@ import io.javalin.http.staticfiles.Location;
 import io.javalin.rendering.template.JavalinJte;
 import nl.llm.storyteller.api.bundle.SessionBundleService;
 import nl.llm.storyteller.api.http.ApiErrorHandler;
+import nl.llm.storyteller.api.http.ModelController;
 import nl.llm.storyteller.api.http.SessionController;
 import nl.llm.storyteller.api.http.SessionDataController;
 import nl.llm.storyteller.api.http.SessionManagementController;
@@ -39,6 +40,7 @@ import nl.llm.storyteller.core.graph.PredicateCatalog;
 import nl.llm.storyteller.core.service.ChatClient;
 import nl.llm.storyteller.core.service.OpenAiCompatibleClientFacade;
 import nl.llm.storyteller.core.service.PromptLoader;
+import nl.llm.storyteller.core.service.openai.ModelCatalog;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -137,7 +139,7 @@ public final class ApiServer implements AutoCloseable {
       memoryRepository, settingsRepository, coreConfig, backgroundClient
     );
     SessionKnowledgeGraphService knowledgeGraphService = new SessionKnowledgeGraphService(
-      database, coreConfig, graphClient
+      database, coreConfig, graphClient, settingsRepository
     );
     SessionDerivedStateService derivedStateService = new SessionDerivedStateService(
       memoryService,
@@ -157,13 +159,17 @@ public final class ApiServer implements AutoCloseable {
     );
     SessionSettingsService settingsService = new SessionSettingsService(settingsRepository, graphValidator,
       coreConfig.streamingEnabled(), coreConfig.validationEnabled(), coreConfig.graphEnabled(),
-      coreConfig.contextMode(), coreConfig.contextWindow(), coreConfig.responseReserveTokens());
+      coreConfig.contextMode(), coreConfig.contextWindow(), coreConfig.responseReserveTokens(), coreConfig.chatModel(),
+      coreConfig.validatorModel(), coreConfig.memoryHttpModel());
     var atlasService = new SessionAtlasService(
       settingsService, PredicateCatalog.load(coreConfig.baseDir())
     );
     SessionDataController sessionDataController = new SessionDataController(
       sessionService, storyService, storyTurnService, settingsService, memoryService, knowledgeGraphService, atlasService, defaultTemperature,
       defaultMaxTokens
+    );
+    ModelController modelController = new ModelController(
+      new ModelCatalog(coreConfig.openAiCompatibleUrl(), coreConfig.openAiCompatibleApiKey())
     );
     WebController webController = new WebController(
       sessionService,
@@ -234,6 +240,7 @@ public final class ApiServer implements AutoCloseable {
       sessionController.register(javalinConfig);
       storyController.register(javalinConfig);
       sessionDataController.register(javalinConfig);
+      modelController.register(javalinConfig);
       sessionManagementController.register(javalinConfig);
       webController.register(javalinConfig);
       versionController.register(javalinConfig);

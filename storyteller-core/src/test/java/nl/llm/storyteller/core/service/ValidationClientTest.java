@@ -38,6 +38,38 @@ class ValidationClientTest {
 
   @Test
   @DisplayName("""
+    Given a session-specific validation model,
+    When validation is sent,
+    Then the request uses that model instead of the configured validator
+    """)
+  void shouldApplySessionValidationModel() throws Exception {
+    RecordingChatClient client = new RecordingChatClient("{\"decision\":\"ALLOW\",\"response\":\"\"}");
+
+    new ValidationClient(client, nl.llm.storyteller.core.config.AppConfig.load())
+      .validate("system", "request", "session-validator");
+
+    assertEquals("session-validator", client.options().getFirst().get("model"));
+  }
+
+  @Test
+  @DisplayName("""
+    Given a session-specific validation model and a backend without structured output,
+    When validation retries as text,
+    Then the retry keeps the same session model
+    """)
+  void shouldKeepSessionValidationModelOnFallback() throws Exception {
+    FallbackChatClient client = new FallbackChatClient();
+
+    new ValidationClient(client, nl.llm.storyteller.core.config.AppConfig.load())
+      .validate("system", "request", "session-validator");
+
+    assertEquals(2, client.options().size());
+    assertEquals("session-validator", client.options().get(0).get("model"));
+    assertEquals("session-validator", client.options().get(1).get("model"));
+  }
+
+  @Test
+  @DisplayName("""
     Given an automatic structured-output request rejected by a legacy backend,
     When validation is sent,
     Then the client should retry once without the response format

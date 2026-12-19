@@ -32,6 +32,12 @@ export interface HistoryPage {
 
 export interface SessionConfig {
   sessionId: string;
+  model: string | null;
+  effectiveModel: string;
+  validationModel: string | null;
+  effectiveValidationModel: string;
+  memoryModel: string | null;
+  effectiveMemoryModel: string;
   systemPrompt: string;
   fixedProtagonists: string;
   rules: string;
@@ -51,6 +57,12 @@ export interface SessionConfig {
   effectiveContextWindow: number;
   // Which build the server runs; absent from a server that predates the stamp.
   appVersion?: string;
+}
+
+export interface ModelInfo {
+  id: string;
+  label: string | null;
+  contextWindow: number | null;
 }
 
 export class ApiError extends Error {
@@ -186,7 +198,8 @@ export const api = {
   createSession: (title: string) => request<Session>('/sessions', 'POST', { title }),
   history: (id: string, page?: HistoryPage) => request<SessionHistory>(`${sessionPath(id)}/history${historyQuery(page)}`),
   config: (id: string) => request<SessionConfig>(`${sessionPath(id)}/config`),
-  saveConfig: (id: string, settings: Pick<SessionConfig, 'systemPrompt' | 'fixedProtagonists' | 'rules' | 'temperature' | 'streamingEnabled' | 'validationEnabled' | 'graphEnabled' | 'maxTokens' | 'contextMode' | 'contextWindow'>) =>
+  models: () => request<ModelInfo[]>('/models'),
+  saveConfig: (id: string, settings: Pick<SessionConfig, 'model' | 'validationModel' | 'memoryModel' | 'systemPrompt' | 'fixedProtagonists' | 'rules' | 'temperature' | 'streamingEnabled' | 'validationEnabled' | 'graphEnabled' | 'maxTokens' | 'contextMode' | 'contextWindow'>) =>
     request<SessionConfig>(`${sessionPath(id)}/config`, 'PATCH', settings),
   resumeSession: (id: string) => request<Session>(`${sessionPath(id)}/resume`, 'POST'),
   importSession: (bundle: File) => {

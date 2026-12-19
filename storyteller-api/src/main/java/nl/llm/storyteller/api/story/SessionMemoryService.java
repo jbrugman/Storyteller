@@ -74,7 +74,7 @@ public final class SessionMemoryService implements AutoCloseable {
     List<Message> pending = memory.messages().subList(cursor, cutoff);
     String content = chat("long-memory", summaryPromptBuilder.build(
       new SummaryPromptInput(memory.summary(), formatHistory(pending)), settings.prompts().fixedProtagonists()
-    ));
+    ), settings);
     memoryRepository.updateSummary(sessionId, memory, content, cutoff);
   }
 
@@ -126,7 +126,7 @@ public final class SessionMemoryService implements AutoCloseable {
     String content = chat("short-memory", recentSummaryPromptBuilder.build(
       new RecentSummaryPromptInput(memory.recentSummary(), formatHistory(window)),
       settings.prompts().fixedProtagonists()
-    ));
+    ), settings);
     memoryRepository.updateRecentSummary(sessionId, memory, content, cutoff);
   }
 
@@ -174,7 +174,7 @@ public final class SessionMemoryService implements AutoCloseable {
     String content = chat("canonical-state", canonicalStatePromptBuilder.build(
       new CanonicalStatePromptInput(memory.canonicalState(), formatHistory(pending)),
       settings.prompts().fixedProtagonists()
-    ));
+    ), settings);
     memoryRepository.updateCanonicalState(sessionId, memory, content, cutoff);
   }
 
@@ -194,8 +194,14 @@ public final class SessionMemoryService implements AutoCloseable {
     memoryRepository.resetCanonicalState(sessionId);
   }
 
-  private String chat(String purpose, List<Message> messages) throws IOException, InterruptedException {
-    return client.chat(purpose, messages, config.summaryOptions(), config.summaryRequestTimeoutSeconds());
+  private String chat(String purpose, List<Message> messages, SessionSettings settings)
+    throws IOException, InterruptedException {
+    var options = config.summaryOptions();
+    if (settings.memoryModel() != null) {
+      options = new java.util.LinkedHashMap<>(options);
+      options.put("model", settings.memoryModel());
+    }
+    return client.chat(purpose, messages, options, config.summaryRequestTimeoutSeconds());
   }
 
   /** The session's context policy: server settings with this session's own overrides applied. */
